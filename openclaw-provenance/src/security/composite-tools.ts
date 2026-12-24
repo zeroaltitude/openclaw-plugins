@@ -11,12 +11,6 @@
 
 import { type TrustLevel, stripKnownMcpPrefix } from "./trust-levels.js";
 import type { PolicyMode, ToolOverride } from "./policy-engine.js";
-import {
-  type ExecCommandRule,
-  resolveExecToolKey,
-  buildExecOutputTaints,
-  DEFAULT_EXEC_COMMAND_RULES,
-} from "./exec-command-taint.js";
 
 // ── Composite tool config ───────────────────────────────────────────────────
 
@@ -211,9 +205,6 @@ export const DEFAULT_COMPOSITE_OUTPUT_TAINTS: Record<string, TrustLevel> = {
   "transcripts.show": "external",
   "transcripts.summarize": "external",
   "transcripts.import": "external",
-
-  // ── exec: command-pattern-based taints (generated from exec command rules) ──
-  ...buildExecOutputTaints(),
 };
 
 // ── Composite execution policy defaults ─────────────────────────────────────
@@ -271,21 +262,20 @@ export const DEFAULT_COMPOSITE_TOOL_OVERRIDES: Record<string, ToolOverride> = {
  *
  * Resolution order:
  *   1. Composite tools (action parameter) — e.g., browser.navigate, message.send
- *   2. Exec command pattern matching — e.g., exec.curl, exec.agent-browser-snapshot
+ *   2. exec resolves to `exec`, whatever its command says. Its text is not
+ *      read: words in it are no evidence of what ran (openclaw-provenance-2ji).
  *   3. Fall through to bare tool name
  *
  * Composite/exec tools may arrive MCP-namespaced when routed through the
  * OpenClaw bridge (e.g. `mcp__openclaw__message`). We strip the recognized
  * prefix before resolution so subtool keys still resolve — otherwise every
- * bridge-routed `message`/`browser`/`exec` op would collapse to the bare tool's
- * external/trusted default, losing the send-vs-read (and exec command-pattern)
- * taint distinction.
+ * bridge-routed `message`/`browser` op would collapse to the bare tool's
+ * external/trusted default, losing the send-vs-read taint distinction.
  */
 export function resolveToolKey(
   toolName: string,
   params: Record<string, unknown>,
   compositeTools: Record<string, CompositeToolConfig>,
-  execCommandRules?: ExecCommandRule[],
 ): string {
   // Strip a recognized MCP prefix only when the bare name is a known composite
   // or exec tool — avoids mis-applying OpenClaw semantics to unrelated MCP
@@ -303,10 +293,8 @@ export function resolveToolKey(
     if (typeof action === "string") return `${baseName}.${action}`;
   }
 
-  // 2. Exec command pattern matching
-  if (baseName === "exec") {
-    return resolveExecToolKey(params, execCommandRules);
-  }
+  // 2. exec, bare or bridge-routed
+  if (baseName === "exec") return baseName;
 
   return toolName;
 }

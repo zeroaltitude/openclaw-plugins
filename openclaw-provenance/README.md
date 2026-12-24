@@ -1068,7 +1068,9 @@ The "no write down" property is the novel contribution. Without it, an untrusted
 
 4. **Cross-turn tracking is session-scoped**: The persistent watermark store tracks taint across turns within a session, but taint is cleared on `/new` or `/reset` (fresh session start). If a user starts a new session, inherited taint from the previous session is discarded — even if the LLM's conversation history still contains tainted content from before. This is intentional: a fresh session is a fresh trust boundary.
 
-5. **LLM context is shared**: The fundamental limitation. Until agent frameworks support isolated execution branches (agent forks), the high-water mark is the correct model.
+5. **What a command line fetches is not marked**: by default, `exec` output is `trusted` whatever the command says. The plugin does not read command text, neither words nor addresses, so outside text that a command downloads enters the context like our own. Trust is decided by tool: use `web_fetch` or `browser` for outside text that should mark the session. To mark every command's output instead, set `toolOutputTaints.exec`. Keys such as `exec.curl` in `toolOverrides` or `toolOutputTaints` no longer do anything, and the plugin warns about them at startup. (An `exec` entry you add yourself under `compositeTools` or `uriExtractors` still applies.)
+
+6. **LLM context is shared**: The fundamental limitation. Until agent frameworks support isolated execution branches (agent forks), the high-water mark is the correct model.
 
 ## File Structure
 

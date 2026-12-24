@@ -65,11 +65,6 @@ import {
 } from "./uri-extractor.js";
 import { getSharedTabUrlStore } from "./tab-url-store.js";
 import {
-  buildExecCommandRules,
-  type ExecCommandRule,
-  type ExecCommandRuleConfig,
-} from "./exec-command-taint.js";
-import {
   buildUriTrustConfig,
   classifyUri,
   classifyUris,
@@ -151,8 +146,6 @@ export interface SecurityPluginConfig {
   uriTrust?: Record<string, TrustLevel>;
   /** Trust level for messages with no senderId (default: "shared") */
   missingIdentityTrust?: TrustLevel;
-  /** Additional exec command taint rules (prepended to built-in defaults) */
-  execCommandRules?: ExecCommandRuleConfig[];
   /**
    * Sender IDs treated as the agent's owner. Used to compute
    * `senderIsOwner` from `inbound_claim` events when caching identity.
@@ -523,7 +516,6 @@ export function registerSecurityHooks(
   // Build composite tools, URI extractors, and URI trust config
   const compositeTools = buildCompositeToolMap(config?.compositeTools);
   const uriExtractors = buildUriExtractorMap(config?.uriExtractors);
-  const execCommandRules = buildExecCommandRules(config?.execCommandRules);
   const workspaceDir = config?.workspaceDir ?? process.cwd();
   // Mutable: hot-reloaded by /trust-uri command
   let defaultUriTrustConfig = buildUriTrustConfig(config?.uriTrust, workspaceDir);
@@ -701,11 +693,23 @@ export function registerSecurityHooks(
     `[provenance]   Composite tools: ${Object.keys(compositeTools).join(", ")}`,
   );
   logger.info(
-    `[provenance]   Exec command rules: ${execCommandRules.length} patterns`,
-  );
-  logger.info(
     `[provenance]   URI trust patterns: ${defaultUriTrustConfig.patterns.length} (${config?.uriTrust ? Object.keys(config.uriTrust).length + " user + " : ""}built-in defaults)`,
   );
+  // `exec.<name>` keys took effect through the word rules, which are gone
+  // (openclaw-provenance-2ji). Such a key may have been a restriction, so say
+  // that it no longer does anything instead of dropping it in silence.
+  if (!compositeTools.exec) {
+    const inert = [config, ...Object.values(agentOverrides)].flatMap((scope) =>
+      [scope?.toolOverrides, scope?.toolOutputTaints].flatMap((map) =>
+        Object.keys(map ?? {}).filter((key) => key.toLowerCase().startsWith("exec.")),
+      ),
+    );
+    if (inert.length > 0) {
+      logger.warn(
+        `[provenance] These settings no longer do anything, because the text of exec commands is not read: ${[...new Set(inert)].join(", ")}. Use "exec" to restrict or label every command.`,
+      );
+    }
+  }
 
   // --- /provenance slash command ---
   api.registerCommand?.({
@@ -1473,8 +1477,8 @@ export function registerSecurityHooks(
           "Examples:\n" +
           "  `/trust-tool add exec --policy allow`\n" +
           "  `/trust-tool add message.read --output-taint shared`\n" +
-          "  `/trust-tool add exec.curl --output-taint trusted`\n" +
-          "  `/trust-tool remove exec.curl --output-taint`",
+          "  `/trust-tool add message.search --output-taint trusted`\n" +
+          "  `/trust-tool remove message.search --output-taint`",
       };
     },
   });
@@ -2278,7 +2282,7 @@ export function registerSecurityHooks(
 
       // Resolve composite key for policy checks
       const params = event.params ?? {};
-      const toolKey = resolveToolKey(toolName, params, compositeTools, execCommandRules);
+      const toolKey = resolveToolKey(toolName, params, compositeTools);
       const toolKeyLower = toolKey.toLowerCase();
 
       // Message tool: owner DM exception (looks up identity by sessionKey;
@@ -2390,7 +2394,7 @@ export function registerSecurityHooks(
         return;
       }
 
-      const toolKey = resolveToolKey(toolName, params, compositeTools, execCommandRules);
+      const toolKey = resolveToolKey(toolName, params, compositeTools);
       const agentId = sessionAgentMap.get(sessionKey);
       const effectiveToolTaints = getResolvedToolTaints(agentId);
       const effectiveUriTrustConfig = getUriTrustConfig(agentId);
@@ -2504,7 +2508,6 @@ export function registerSecurityHooks(
         toolName,
         params,
         uriExtractors,
-        execCommandRules,
       );
 
       // For browser content tools, the actual URL from the result takes priority

@@ -30,11 +30,10 @@ const REPO_ROOT = new URL("../../../", import.meta.url).pathname;
  *
  * - `workspaceDir`   — host-injected from `api.config.agents.*.workspace`.
  * - `verbose`        — hardcoded `true` at the call site.
- * - `toolTrustOverrides`, `maxCompletedGraphs`, `execCommandRules` — not
- *   forwarded at all, so they are dead config surface. Declaring them in the
- *   manifest would advertise settings that silently do nothing, which is worse
- *   than omitting them; wiring them up is a separate decision.
- *   (`execCommandRules` still gets its 16 built-in defaults internally.)
+ * - `toolTrustOverrides`, `maxCompletedGraphs` — not forwarded at all, so
+ *   they are dead config surface. Declaring them in the manifest would
+ *   advertise settings that silently do nothing, which is worse than omitting
+ *   them; wiring them up is a separate decision.
  *
  * Anything NOT in this set must be declared, or setting it hard-fails gateway
  * startup the way `ownerNumbers` did. This set may only shrink.
@@ -44,7 +43,6 @@ const KNOWN_UNDECLARED = new Set([
   "maxCompletedGraphs",
   "verbose",
   "workspaceDir",
-  "execCommandRules",
 ]);
 
 /**

