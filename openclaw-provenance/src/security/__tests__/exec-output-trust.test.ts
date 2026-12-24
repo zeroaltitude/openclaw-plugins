@@ -101,7 +101,7 @@ describe("exec output trust", () => {
       );
     const isBlocked = (toolName: string, params: Record<string, unknown>) =>
       api.fire("before_tool_call", { toolName, params }, CTX)?.block === true;
-    return { taint, ran, isBlocked, warnings };
+    return { api, taint, ran, isBlocked, warnings };
   }
 
   for (const toolName of ["exec", "mcp__openclaw__exec"]) {
@@ -138,9 +138,9 @@ describe("exec output trust", () => {
     }
   });
 
-  it("warns about exec.<name> settings, which no longer do anything", () => {
+  it("warns about exec.<name> settings, which no longer match a command", () => {
     const about = (warnings: string[]) =>
-      warnings.filter((w) => w.includes("no longer do anything"));
+      warnings.filter((w) => w.includes("no longer matched by their text"));
     const { warnings } = startTurn({
       ...CONFIG,
       toolOverrides: { "exec.ssh": { shared: "restrict" } },
@@ -148,8 +148,25 @@ describe("exec output trust", () => {
       agentOverrides: { main: { toolOverrides: { "exec.wget": { external: "restrict" } } } },
     });
     expect(about(warnings)).toHaveLength(1);
-    expect(about(warnings)[0]).toContain(": exec.ssh, exec.curl, exec.wget.");
+    expect(about(warnings)[0]).toContain('["exec.ssh","exec.curl","exec.wget"]');
     expect(about(startTurn({ ...CONFIG, toolOutputTaints: { exec: "trusted" } }).warnings)).toEqual([]);
+
+    // Keys are free text: one bounded line, whatever they hold.
+    const odd = startTurn({
+      ...CONFIG,
+      toolOutputTaints: { [`exec.a\nb${"x".repeat(5000)}`]: "trusted" },
+    }).warnings;
+    expect(about(odd)).toHaveLength(1);
+    expect(about(odd)[0]).not.toContain("\n");
+    expect(about(odd)[0].length).toBeLessThan(500);
+  });
+
+  it("/trust-tool refuses an exec.<name> setting instead of reporting success", async () => {
+    const { api } = startTurn();
+    const reply = await api.commands
+      .get("trust-tool")!
+      .handler({ args: "add exec.curl --policy restrict" });
+    expect(reply.text).toContain("would do nothing");
   });
 
   // ── Trust by tool: untouched ──────────────────────────────────────────

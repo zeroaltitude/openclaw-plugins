@@ -697,18 +697,16 @@ export function registerSecurityHooks(
   );
   // `exec.<name>` keys took effect through the word rules, which are gone
   // (openclaw-provenance-2ji). Such a key may have been a restriction, so say
-  // that it no longer does anything instead of dropping it in silence.
-  if (!compositeTools.exec) {
-    const inert = [config, ...Object.values(agentOverrides)].flatMap((scope) =>
-      [scope?.toolOverrides, scope?.toolOutputTaints].flatMap((map) =>
-        Object.keys(map ?? {}).filter((key) => key.toLowerCase().startsWith("exec.")),
-      ),
+  // so instead of dropping it in silence. Keys are free text: escaped, bounded.
+  const execNameKeys = [config, ...Object.values(agentOverrides)]
+    .flatMap((scope) => [scope?.toolOverrides, scope?.toolOutputTaints])
+    .concat(config?.uriExtractors as any)
+    .flatMap((map) => Object.keys(map ?? {}))
+    .filter((key) => key.toLowerCase().startsWith("exec."));
+  if (execNameKeys.length > 0) {
+    logger.warn(
+      `[provenance] exec commands are no longer matched by their text, so these settings no longer apply to a command that names the tool: ${truncate(JSON.stringify([...new Set(execNameKeys)]), 300)}`,
     );
-    if (inert.length > 0) {
-      logger.warn(
-        `[provenance] These settings no longer do anything, because the text of exec commands is not read: ${[...new Set(inert)].join(", ")}. Use "exec" to restrict or label every command.`,
-      );
-    }
   }
 
   // --- /provenance slash command ---
@@ -1347,6 +1345,12 @@ export function registerSecurityHooks(
         }
         if (outputTaintValue && !validLevels.includes(outputTaintValue)) {
           return { text: `❌ Invalid output taint "${outputTaintValue}". Valid: ${validLevels.join(", ")}` };
+        }
+
+        if (tool.startsWith("exec.") && !compositeTools.exec) {
+          return {
+            text: "❌ exec commands are not matched by their text, so an `exec.<name>` setting would do nothing. Only `exec` itself can be set.",
+          };
         }
 
         try {
